@@ -1,0 +1,6 @@
+build/
+*.ko
+/capture
+*.nv12
+*.jpg
+*.png

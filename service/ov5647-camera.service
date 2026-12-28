@@ -1,0 +1,13 @@
+[Unit]
+Description=Load the OV5647 camera driver
+# Start late, so SSH is already up if something goes wrong.
+After=multi-user.target ssh.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/ov5647-camera/ov5647-camera-load
+RemainAfterExit=yes
+Restart=no
+
+[Install]
+WantedBy=graphical.target

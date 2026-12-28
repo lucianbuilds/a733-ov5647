@@ -1,0 +1,44 @@
+#!/bin/sh
+# Loads the OV5647 camera driver at startup (run by ov5647-camera.service).
+#
+# Protection against restarting over and over: each attempt is counted on disk
+# BEFORE the driver is touched, and the count is cleared only once the Pi has
+# stayed up for WINDOW seconds or is shut down normally. After MAX unfinished
+# attempts in a row the driver is left alone. The kernel restarts by itself
+# after a crash only during that window, so every such restart is counted.
+D=${OV_DIR:-/usr/local/lib/ov5647-camera}
+S=${OV_STATE:-/var/lib/ov5647-camera}
+WINDOW=${OV_WINDOW:-120}
+MAX=2
+has() { lsmod | grep -q "^$1 "; }
+
+mkdir -p "$S" || exit 1
+n=$(cat "$S/attempts" 2>/dev/null)
+case $n in ''|*[!0-9]*) n=0 ;; esac
+if [ "$n" -ge "$MAX" ]; then
+	echo "The last $n attempts did not finish, so the camera driver was NOT loaded. To try again, run service/install.sh from the driver folder with sudo."
+	exit 0
+fi
+if has vin_v4l2; then echo "Camera driver is already loaded."; exit 0; fi
+
+# If the count cannot be saved, there is no protection: do not load.
+echo $((n + 1)) > "$S/attempts" && sync && [ "$(cat "$S/attempts")" = $((n + 1)) ] || { echo "Cannot save the attempt count; not loading."; exit 1; }
+
+oldpanic=$(sysctl -n kernel.panic)
+finish() { sysctl -q -w kernel.panic="$oldpanic"; echo 0 > "$S/attempts"; sync; }
+trap 'finish; exit 0' TERM INT
+# A driver fault stops only the program that hit it, not the whole Pi.
+sysctl -q -w kernel.panic_on_oops=0 kernel.panic=10
+
+if modprobe vin_io && modprobe videobuf2-dma-contig && insmod "$D/ov5647_mipi.ko" &&
+	modprobe vin_v4l2 ccm0=ov5647_mipi i2c0_addr=0x6c; then
+	sleep 1
+	[ -e /dev/video0 ] && echo "Camera ready: /dev/video0" || echo "Driver loaded, but no camera was found."
+	rc=0
+else
+	echo "The camera driver did not load. If the kernel was updated, it has to be rebuilt."
+	rc=1
+fi
+sleep "$WINDOW" & wait $!
+finish
+exit $rc
