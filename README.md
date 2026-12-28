@@ -130,3 +130,4 @@ The driver is based on GPL-licensed work, and the original copyright notices are
 - The sensor's register tables come from the mainline Linux driver [`ov5647.c`](https://github.com/torvalds/linux/blob/v6.6/drivers/media/i2c/ov5647.c).
 
 This project isn't affiliated with Allwinner, Orange Pi, Raspberry Pi, OmniVision or Arducam.
+Thank you for reading!
