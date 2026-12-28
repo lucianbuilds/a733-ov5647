@@ -12,7 +12,7 @@ Orange Pi's A733 system image has no driver for this sensor. This one plugs into
 | System | Orange Pi's Ubuntu image, version 1.1.0 |
 | Kernel | `6.6.98-sun60iw2` |
 | Camera | Arducam 5MP OV5647 Camera Module V1 |
-| Picture mode | 1296x972 at 30 frames per second |
+| Picture mode | 1296x972, up to 30 frames per second |
 
 Other A733 boards and kernels are untested. Read [Known limits](#known-limits) before you load it.
 
@@ -71,17 +71,28 @@ The service is written so that a faulty driver can't keep the board restarting. 
 - **Use the multi-planar API.** The buffer type is `V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE`, and NV12 at 1296x972 is the tested format.
 - **Run Allwinner's image library.** Auto exposure and white balance come from `libAWIspApi`, not from the driver. Without it, exposure and gain stay at fixed starting values.
 
-[`tools/capture.c`](tools/capture.c) is a small working example of all three.
+[`tools/capture.c`](tools/capture.c) is a small example of all three.
 
 ## Known limits
 
 - **Possible freeze.** The board froze once, at about the time `v4l2-ctl --all` was run. The suspected cause is the VIN framework being asked for settings before an input is selected. This isn't confirmed.
-- **Colours are uneven.** Allwinner's image library has no colour settings for the OV5647, so it falls back to those of another sensor, the OV13850.
-- **Exposure is at most about 1/30 s, and gain at most 32x.** The driver runs at a fixed 30 frames per second, which caps the exposure time.
-- **The picture can look dark indoors.** The cause is still being checked. The exposure and gain limits above and the borrowed OV13850 settings are the main suspects.
+- **Dim rooms look dark, and colours have a pink cast.** This doesn't come from the driver. See [Dark or pink pictures](#dark-or-pink-pictures).
 - **1920x1080 is untested.** The mode is in the driver, but only 1296x972 has been used.
 - **One camera, on the first camera interface.** `load.sh` sets up only the interface the device tree calls `sensor0`. The other camera connectors are untested.
 - **Built for one kernel version.** After a kernel update, run `./build.sh` again. If the new kernel changes the VIN framework, update `COMMIT` in `build.sh` to the matching source.
+
+## Dark or pink pictures
+
+Allwinner's image library controls exposure, gain and colour. It has no settings for the OV5647, so it borrows those of another sensor, the OV13850. That has two effects:
+
+- **Dim rooms look dark and movement blurs.** The borrowed settings stop at 1/10 s exposure and 15.6x gain. In the tested room, the frame rate also fell to about 11 per second.
+- **Colours have a pink cast.** The borrowed colour correction doesn't fit this sensor.
+
+The driver itself accepts longer exposures, and gain up to 63.9x.
+
+You can work around the dark picture in your own program. `allow_dim_light()` in [`tools/capture.c`](tools/capture.c) replaces the borrowed exposure table in the program's memory, with limits of 1/20 s and 62.5x. Call it before you start the library. Dim pictures get brighter but grainier. It depends on how the library version in the tested image stores its settings, so `capture` prints how many tables it replaced. If that is 0, the workaround had no effect.
+
+There is no fix for the pink cast here. Your program can correct the colour balance after it reads each frame. The proper solution for both is a set of OV5647 settings for the library, and contributions are welcome.
 
 ## Troubleshooting
 
@@ -92,6 +103,7 @@ The service is written so that a faulty driver can't keep the board restarting. 
 | `The driver was built for another kernel.` | Run `./build.sh` again. |
 | `No kernel headers package in /opt.` | Get the `linux-headers` package that matches `uname -r`, then run `HEADERS_DEB=/path/to/file.deb ./build.sh`. |
 | `modprobe: FATAL: Module vin_v4l2 is in use` | Close the program that is using the camera, then run `sudo ./load.sh` again. |
+| The picture is dark or pink | See [Dark or pink pictures](#dark-or-pink-pictures). |
 | `ISP_ERR` and `ISP_WARN` lines while capturing | Several of these appear in a working capture too. They matter only if no picture is saved. |
 
 ## How it works
