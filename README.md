@@ -63,7 +63,7 @@ sudo sh service/uninstall.sh
 
 To see what the service did, run `systemctl status ov5647-camera`.
 
-The service is written so that a faulty driver can't keep the board restarting. It counts each attempt before it loads the driver. After two attempts in a row that end in a crash, it leaves the driver alone until you run `install.sh` again. This logic passes its tests with simulated crashes (`bash service/test.sh`), but the service hasn't been through a real restart yet.
+The service is written so that a faulty driver can't keep the board restarting. It counts each attempt before it loads the driver. After two attempts in a row that end in a crash, it leaves the driver alone until you run `install.sh` again. This logic passes its tests with simulated crashes (`bash service/test.sh`). The service has also loaded the camera after one real restart of the test board. It hasn't been through a real driver crash.
 
 ## Use the camera in your own program
 
