@@ -22,40 +22,7 @@
 #include <unistd.h>
 #ifdef WITH_ISP
 #include <AWIspApi.h>
-#include <dlfcn.h>
-/* The ISP library has no OV5647 settings and borrows the OV13850's. Their
- * exposure table stops at 1/10 s and 15.6x gain, so dim rooms look dark and the
- * frame rate drops. Replace the copy in this program's memory with one that
- * stops at 1/20 s and 62.5x. The library's files don't change.
- * Each row: longest and shortest exposure as 1/n s, gain range (256 = 1x), iris.
- * All six rows must be filled, or the gain drops to 1x. */
-static void allow_dim_light(void)
-{
-	static const int table[6][6] = {
-		{ 18000, 30, 256, 256, 266, 266 }, { 30, 30, 256, 1024, 266, 266 },
-		{ 30, 20, 1024, 1024, 266, 266 }, { 20, 20, 1024, 2048, 266, 266 },
-		{ 20, 20, 2048, 4096, 266, 266 }, { 20, 20, 4096, 16000, 266, 266 },
-	};
-	static const int head[4] = { 18000, 30, 256, 256 };	/* how the old table starts */
-	static const char *const names[] = {
-		"ov13850_mipi_isp_3a_settings", "ov13850_mipi_video_isp_3a_settings",
-		"ov13850_mipi_capture_isp_3a_settings",
-	};
-	const int words = 2724 / 4;	/* size of each settings block */
-	int done = 0;
-
-	for (unsigned k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
-		int *p = dlsym(RTLD_DEFAULT, names[k]);
-		for (int i = 0; p && i + 36 <= words; i++)
-			if (!memcmp(p + i, head, sizeof(head))) {
-				memcpy(p + i, table, sizeof(table));
-				i += 35;
-				done++;
-			}
-	}
-	printf("  exposure tables replaced: %d\n", done);
-	if (!done) printf("  dim rooms will look dark\n");
-}
+#include "ov5647_isp.h"
 #endif
 #define T V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE
 static void step(const char *s) { printf("%s\n", s); fflush(stdout); fsync(1); }
@@ -103,7 +70,7 @@ int main(int c, char **v)
 	}
 #ifdef WITH_ISP
 	step("isp init");
-	allow_dim_light();
+	ov5647_isp_settings(W, H);
 	AWIspApi *isp = CreateAWIspApi();
 	int id = -1, node = 0;
 	if (strstr(v[1], "video")) node = atoi(strstr(v[1], "video") + 5);

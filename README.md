@@ -70,29 +70,37 @@ The service is written so that a faulty driver can't keep the board restarting. 
 - **Select the input first.** Call `VIDIOC_S_INPUT` with input 0 right after you open the device. Don't run `v4l2-ctl --all` on it. See [Known limits](#known-limits).
 - **Use the multi-planar API.** The buffer type is `V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE`, and NV12 at 1296x972 is the tested format.
 - **Run Allwinner's image library.** Auto exposure and white balance come from `libAWIspApi`, not from the driver. Without it, exposure and gain stay at fixed starting values.
+- **Give the library this sensor's settings.** Include [`tools/ov5647_isp.h`](tools/ov5647_isp.h). See [Dark pictures or wrong colours](#dark-pictures-or-wrong-colours).
 
-[`tools/capture.c`](tools/capture.c) is a small example of all three.
+[`tools/capture.c`](tools/capture.c) is a small example of all of these.
 
 ## Known limits
 
 - **Possible freeze.** The board froze once, at about the time `v4l2-ctl --all` was run. The suspected cause is the VIN framework being asked for settings before an input is selected. This isn't confirmed.
-- **Dim rooms look dark, and colours have a pink cast.** This doesn't come from the driver. See [Dark or pink pictures](#dark-or-pink-pictures).
+- **Programs need extra settings for good pictures.** Without them, dim rooms look dark and colours are patchy. See [Dark pictures or wrong colours](#dark-pictures-or-wrong-colours).
 - **1920x1080 is untested.** The mode is in the driver, but only 1296x972 has been used.
 - **One camera, on the first camera interface.** `load.sh` sets up only the interface the device tree calls `sensor0`. The other camera connectors are untested.
 - **Built for one kernel version.** After a kernel update, run `./build.sh` again. If the new kernel changes the VIN framework, update `COMMIT` in `build.sh` to the matching source.
 
-## Dark or pink pictures
+## Dark pictures or wrong colours
 
-Allwinner's image library controls exposure, gain and colour. It has no settings for the OV5647, so it borrows those of another sensor, the OV13850. That has two effects:
+**Purple or blue pictures: update the driver.** Early versions left the sensor's own white balance on, so colours were corrected twice. Get the current code, run `./build.sh`, then load or install the driver again.
+
+**Your program also needs settings for this sensor.** Allwinner's image library controls exposure, gain and colour. It has no settings for the OV5647, so it borrows those of another sensor, the OV13850. That has two effects:
 
 - **Dim rooms look dark and movement blurs.** The borrowed settings stop at 1/10 s exposure and 15.6x gain. In the tested room, the frame rate also fell to about 11 per second.
-- **Colours have a pink cast.** The borrowed colour correction doesn't fit this sensor.
+- **Coloured patches and tints.** The borrowed lens correction and colour values don't fit this camera.
 
-The driver itself accepts longer exposures, and gain up to 63.9x.
+[`tools/ov5647_isp.h`](tools/ov5647_isp.h) replaces them in your program's memory. The library's files don't change. Include it in your C or C++ program, and call this after `VIDIOC_S_FMT` and before `CreateAWIspApi()`:
 
-You can work around the dark picture in your own program. `allow_dim_light()` in [`tools/capture.c`](tools/capture.c) replaces the borrowed exposure table in the program's memory, with limits of 1/20 s and 62.5x. Call it before you start the library. Dim pictures get brighter but grainier. It depends on how the library version in the tested image stores its settings, so `capture` prints how many tables it replaced. If that is 0, the workaround had no effect.
+```c
+ov5647_isp_settings(1296, 972);	/* your picture size */
+```
 
-There is no fix for the pink cast here. Your program can correct the colour balance after it reads each frame. The proper solution for both is a set of OV5647 settings for the library, and contributions are welcome.
+The colour values are converted from Raspberry Pi's published OV5647 calibration. Exposure can go up to 1/20 s and 62.5x gain, so dim pictures get brighter but grainier.
+
+- **It depends on the library version** in the tested image. The function prints what it replaced, and leaves alone anything it doesn't recognise. `colour sets 0` means the colours weren't changed.
+- **The colours were tuned in one room, under one lamp, with one camera.** Daylight is untested. A slight tint can remain in very dark areas.
 
 ## Troubleshooting
 
@@ -103,7 +111,7 @@ There is no fix for the pink cast here. Your program can correct the colour bala
 | `The driver was built for another kernel.` | Run `./build.sh` again. |
 | `No kernel headers package in /opt.` | Get the `linux-headers` package that matches `uname -r`, then run `HEADERS_DEB=/path/to/file.deb ./build.sh`. |
 | `modprobe: FATAL: Module vin_v4l2 is in use` | Close the program that is using the camera, then run `sudo ./load.sh` again. |
-| The picture is dark or pink | See [Dark or pink pictures](#dark-or-pink-pictures). |
+| The picture is dark, or the colours are wrong | See [Dark pictures or wrong colours](#dark-pictures-or-wrong-colours). |
 | `ISP_ERR` and `ISP_WARN` lines while capturing | Several of these appear in a working capture too. They matter only if no picture is saved. |
 
 ## How it works
@@ -119,6 +127,7 @@ VIN normally reads the sensor's name from the device tree. `load.sh` replaces th
 | `load.sh` | Loads the driver until the next restart |
 | `service/` | Loads the driver at every start |
 | `tools/capture.c` | Saves a test picture |
+| `tools/ov5647_isp.h` | Exposure and colour settings for your own program |
 
 ## Licence and credits
 
@@ -128,6 +137,8 @@ The driver is based on GPL-licensed work, and the original copyright notices are
 
 - The structure follows Allwinner's `imx219.c` and `ov5648_mipi.c`, from [Orange Pi's kernel source](https://github.com/orangepi-xunlong/linux-orangepi/tree/orange-pi-6.6-sun60iw2/bsp/drivers/vin/modules/sensor).
 - The sensor's register tables come from the mainline Linux driver [`ov5647.c`](https://github.com/torvalds/linux/blob/v6.6/drivers/media/i2c/ov5647.c).
+
+The colour values in `tools/ov5647_isp.h` come from [libcamera](https://git.libcamera.org/libcamera/libcamera.git/tree/src/ipa/rpi/vc4/data/ov5647.json). They are copyright Raspberry Pi Ltd, under the BSD 2-Clause licence included in that file.
 
 This project isn't affiliated with Allwinner, Orange Pi, Raspberry Pi, OmniVision or Arducam.
 Thank you for reading!
