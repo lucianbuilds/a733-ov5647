@@ -16,5 +16,6 @@ sh ./ov5647-camera-load > $T/out & p=$!; sleep .8; kill -TERM $p; wait $p; ck "n
 : > $LOG; LOADED=1 sh ./ov5647-camera-load > $T/out; ck "already loaded: does nothing" "$(wc -l < $LOG)" 0
 FAIL=insmod sh ./ov5647-camera-load > $T/out; ck "failed load reported" "$?" 1
 echo junk > $T/s/attempts; sh ./ov5647-camera-load > /dev/null; ck "damaged count file" "$(cat $T/s/attempts)" 0
+mkdir -p $T/lib; touch $T/lib/vin_v4l2.ko; : > $LOG; sh ./ov5647-camera-load > $T/out; ck "added framework: loads all four" "$(grep -o "[a-z0-9_]*\.ko" $LOG | tr "\n" " ")" "a733_cam0_dt.ko vin_io.ko ov5647_mipi.ko vin_v4l2.ko "; rm $T/lib/vin_v4l2.ko
 rm -r $T/s; ln -s /proc $T/s; : > $LOG; sh ./ov5647-camera-load > $T/out 2>&1; ck "unwritable count: does not load" "$(loads)" 0
 rm -r $T; exit $bad

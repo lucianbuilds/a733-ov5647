@@ -1,0 +1,9 @@
+/dts-v1/;
+/plugin/;
+/* Turns on the blocks behind the first camera connector (sensor0): MIPI port 2,
+ * TDM and scaler 0. Orange Pi 6.6 trees have them on, the 6.18 tree does not. */
+/ {
+	fragment@0 { target-path = "/soc@3000000/vind@5800800/mipi@5810300"; __overlay__ { status = "okay"; }; };
+	fragment@1 { target-path = "/soc@3000000/vind@5800800/tdm@5908000"; __overlay__ { status = "okay"; }; };
+	fragment@2 { target-path = "/soc@3000000/vind@5800800/scaler@5910000"; __overlay__ { status = "okay"; }; };
+};

@@ -30,8 +30,18 @@ trap 'finish; exit 0' TERM INT
 # A driver fault stops only the program that hit it, not the whole Pi.
 sysctl -q -w kernel.panic_on_oops=0 kernel.panic=10
 
-if modprobe vin_io && modprobe videobuf2-dma-contig && insmod "$D/ov5647_mipi.ko" &&
-	modprobe vin_v4l2 ccm0=ov5647_mipi i2c0_addr=0x6c; then
+need() { m=$1; shift; has "$m" || insmod "$D/$m.ko" "$@"; }
+load() {
+	if [ -f "$D/vin_v4l2.ko" ]; then	# build.sh had to add the camera framework
+		modprobe videobuf2-dma-contig && modprobe videobuf2-v4l2 &&
+			need a733_cam0_dt && need vin_io && need ov5647_mipi &&
+			need vin_v4l2 ccm0=ov5647_mipi i2c0_addr=0x6c
+	else
+		modprobe vin_io && modprobe videobuf2-dma-contig && insmod "$D/ov5647_mipi.ko" &&
+			modprobe vin_v4l2 ccm0=ov5647_mipi i2c0_addr=0x6c
+	fi
+}
+if load; then
 	sleep 1
 	[ -e /dev/video0 ] && echo "Camera ready: /dev/video0" || echo "Driver loaded, but no camera was found."
 	rc=0
